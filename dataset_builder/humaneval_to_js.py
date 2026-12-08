@@ -3,6 +3,7 @@
 import re
 import ast
 from typing import List
+from base_language_translator import quote_string
 
 # We turn multi-line docstrings into single-line comments. This captures the
 # start of the line.
@@ -54,7 +55,7 @@ class Translator:
         if type(c) == bool:
             return "true" if c else "false"
         elif type(c) == str:
-            return f'"{c}"'
+            return quote_string(c)
         # NOTE: I believe undefined is the canonical equivalent of None.
         # Unfortunately, JavaScript also has a "null" value, but that is used
         # far less. One could write a version of deep equality that equates

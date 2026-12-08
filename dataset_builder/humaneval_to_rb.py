@@ -5,7 +5,7 @@ This script translates problems from the OpenAI HumanEval dataset into Ruby.
 import re
 import ast
 from typing import List, TypeVar
-from base_language_translator import LanguageTranslator
+from base_language_translator import LanguageTranslator, quote_string
 
 # We turn multi-line docstrings into single-line comments. This captures the
 # start of the line.
@@ -70,7 +70,7 @@ class Translator(LanguageTranslator[TargetExp]):
         if type(c) == bool:
             return str(c).lower()
         elif type(c) == str:
-            return f'"{c}"'
+            return quote_string(c).replace("#{", r"\#{").replace("#@", r"\#@").replace("#$", r"\#$")
         elif c is None:
             return 'nil'
         return repr(c)

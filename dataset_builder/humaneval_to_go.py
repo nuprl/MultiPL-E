@@ -21,6 +21,7 @@ import re
 import ast
 from typing import List, Optional
 from pydoc import locate
+from base_language_translator import quote_string
 
 
 # We turn multi-line docstrings into single-line comments. This captures the
@@ -253,7 +254,7 @@ import (
         if type(c) == bool:
             return str(c).lower()
         if type(c) == str:
-            return "\"%s\"" % c.replace("\n", "\\n")
+            return quote_string(c)
         if type(c) == None or c is None:  # this is possible, maybe we should make a box for Optional
             return "nil"
         return repr(c)

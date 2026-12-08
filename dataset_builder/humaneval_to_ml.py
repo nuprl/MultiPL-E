@@ -1,6 +1,7 @@
 import re
 import ast
 from typing import List
+from base_language_translator import quote_string
 
 DOCSTRING_LINESTART_RE = re.compile("""\n(\\s*)""")
 
@@ -114,7 +115,7 @@ class Translator:
         if type(c) == bool: 
             return str(c).lower()
         if type(c) == str:
-            return f'"{c}"'
+            return quote_string(c)
         if type(c) == int:
             if c < 0:
                 return f"(-{c*(-1)})"

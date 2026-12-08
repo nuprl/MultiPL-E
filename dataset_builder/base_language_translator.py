@@ -3,6 +3,23 @@ from typing import Tuple, List, TypeVar, Generic
 import ast
 
 
+def quote_string(value: str, interpolation_chars: str = "") -> str:
+    """Encode a string for languages using backslash-escaped double quotes.
+
+    Some languages also interpolate unescaped characters in double-quoted
+    strings. Pass those characters explicitly for the target language.
+    """
+    escapes = {
+        "\\": r"\\",
+        '"': r'\"',
+        "\n": r"\n",
+        "\r": r"\r",
+        "\t": r"\t",
+    }
+    escapes.update({char: "\\" + char for char in interpolation_chars})
+    return '"' + value.translate(str.maketrans(escapes)) + '"'
+
+
 TargetExp = TypeVar('TargetExp') 
 
 class LanguageTranslator(ABC, Generic[TargetExp]):

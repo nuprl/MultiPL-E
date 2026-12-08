@@ -2,6 +2,7 @@
 import re
 import ast
 from typing import List, Dict, Tuple
+from base_language_translator import quote_string
 
 # We turn multi-line docstrings into single-line comments. This captures the
 # start of the line.
@@ -273,7 +274,7 @@ class Translator:
         if type(c) == bool:
             return str(c).lower(), ast.Name("bool")
         if type(c) == str:
-            return f'"{c}"'.replace("\n","\\n"), ast.Name("str")
+            return quote_string(c), ast.Name("str")
         if type(c) == int:
             return repr(c), ast.Name("int")
         if type(c) == float:

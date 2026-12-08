@@ -2,7 +2,7 @@
 import re
 import ast
 from typing import List
-from base_language_translator import LanguageTranslator
+from base_language_translator import LanguageTranslator, quote_string
 
 DOCSTRING_LINESTART_RE = re.compile("""\n(\\s*)""")
 
@@ -125,8 +125,7 @@ class Translator:
         if type(c) == bool:
             return "true" if c else "false"
         elif type(c) == str:
-            c = c.replace('\n','\\n')
-            return f'"{c}"'
+            return quote_string(c)
         elif c is None:
             return "None"
         return repr(c)

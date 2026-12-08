@@ -13,6 +13,7 @@
 import re
 import ast
 from typing import List, Optional
+from base_language_translator import quote_string
 
 # We turn multi-line docstrings into single-line comments. This captures the
 # start of the line.
@@ -147,11 +148,7 @@ class Translator:
         if type(c) == bool:
             return str(c).lower()
         if type(c) == str:
-            escaped = c.translate(str.maketrans({
-                '"': r"\"",
-                "$": r"\$"
-            }))
-            return '"' + escaped + '"'
+            return quote_string(c, '$')
         if c is None: 
             return "nothing"
         return repr(c)
