@@ -2,6 +2,7 @@ import re
 import ast
 from typing import List
 from types import NoneType
+from base_language_translator import quote_string
 
 # turns multi-line docstrings into single-line comments. this captures the
 # start of the line.
@@ -155,7 +156,7 @@ class Translator:
         if type(c) == bool:
             return str(c).lower()
         if type(c) == str:
-            return f'"{c}"'
+            return quote_string(c)
         if type(c) == NoneType:
             return "None"
         return repr(c)

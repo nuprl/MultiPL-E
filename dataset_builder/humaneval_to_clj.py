@@ -1,6 +1,7 @@
 import re
 import ast
 from typing import List
+from base_language_translator import quote_string
 
 
 class Translator:
@@ -14,6 +15,9 @@ class Translator:
 
     def translate_prompt(self, name: str, args: List[ast.arg], _returns, description: str) -> str:
         # print(description)
+        # Clojure permits literal newlines in docstrings, but quotes and
+        # backslashes still need escaping.
+        description = description.replace("\\", "\\\\").replace('"', r'\"')
         clojure_description = f'"{description}"' if description else ""
         arg_names = [arg.arg for arg in args]
         arg_list = " ".join(arg_names)
@@ -48,7 +52,7 @@ class Translator:
         if type(c) == bool:
             return "true" if c else "false"
         elif type(c) == str:
-            return f'"{c}"'
+            return quote_string(c)
         elif c is None:
             return "nil"
         return repr(c)

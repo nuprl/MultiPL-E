@@ -5,6 +5,7 @@
 import re
 import ast
 from typing import List
+from base_language_translator import quote_string
 
 RET_TYPE_LOC = -1
 NULL_DICT = "___null_dict___"
@@ -132,8 +133,7 @@ class Translator:
         if type(c) == bool:
             return str(c).lower()
         elif type(c) == str:
-            c = c.replace('"', '\\"')
-            return f'"{c}"'
+            return quote_string(c)
         elif type(c) == int:
             return repr(c) + "L"
         return repr(c)

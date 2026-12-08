@@ -2,6 +2,7 @@
 import re
 import ast
 from typing import List
+from base_language_translator import quote_string
 
 # We turn multi-line docstrings into single-line comments. This captures the
 # start of the line.
@@ -57,7 +58,7 @@ class Translator:
         elif c is False:
             return "\"\""
         elif type(c) == str:
-            return f'"{c}"'
+            return quote_string(c, '$@')
         elif c is None:
             return "undef"
         return repr(c)

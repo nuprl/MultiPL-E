@@ -1,6 +1,7 @@
 import re
 import ast
 from typing import List
+from base_language_translator import quote_string
 
 # Turns multi-line docstrings into single-line comments. This captures the
 # start of the line.
@@ -163,7 +164,7 @@ class Translator:
         if type(c) == bool:
             return str(c)
         if type(c) == str:
-            return f'"{c}"'
+            return quote_string(c)
         if type(c) == int:
             if c < 0:
                 return f"({repr(c)})"
