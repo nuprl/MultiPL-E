@@ -30,7 +30,14 @@ def translate_type(t):
                         case other:
                             raise Exception(f"Bad dict: {slice}")
                 case "Optional":
-                    return translate_type(slice) + " option"
+                    inner = translate_type(slice)
+                    match slice:
+                        case ast.Subscript(ast.Name("Tuple"), _):
+                            # Optional[Tuple[...]] in Python must translate to
+                            # (...) option in OCaml (i.e., explicit parentheses).
+                            return f"({inner.strip()}) option"
+                        case _:
+                            return f"{inner} option"
                 case other:
                     raise Exception(f"Bad generic {other}")
         case ast.Name("int") | "int":
@@ -52,10 +59,10 @@ def translate_type(t):
         case _other:
             raise Exception(f"unknown annotation: {t}")
         
-def coerce(expr: str, type) -> str: 
-    def coerce_to_option(expr: str) -> str:
-        if expr == "None":
-            return expr
+def coerce(expr: str | None, type) -> str:
+    def coerce_to_option(expr: str | None) -> str:
+        if expr is None or expr == "None":
+            return "None"
         else:
             return f"Some({expr})"
     match expr, type:

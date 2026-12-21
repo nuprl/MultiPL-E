@@ -16,7 +16,7 @@ def to_camel_case(str):
 
 def coerce(expr: str, type) -> str:
     def coerce_to_maybe(expr: str) -> str:
-        if expr == "None":
+        if expr == "Nothing":
             return "Nothing"
         else:
             return f"Just ({expr})"
