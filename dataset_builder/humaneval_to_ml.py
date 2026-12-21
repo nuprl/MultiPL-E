@@ -33,6 +33,8 @@ def translate_type(t):
                     inner = translate_type(slice)
                     match slice:
                         case ast.Subscript(ast.Name("Tuple"), _):
+                            # Parenthesize the tuple so option applies to the
+                            # whole tuple rather than just its last element.
                             return f"({inner.strip()}) option"
                         case _:
                             return f"{inner} option"
