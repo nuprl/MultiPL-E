@@ -31,11 +31,10 @@ def translate_type(t):
                             raise Exception(f"Bad dict: {slice}")
                 case "Optional":
                     inner = translate_type(slice)
-                    # slice is the AST node for the type inside Optional[...].
                     match slice:
                         case ast.Subscript(ast.Name("Tuple"), _):
-                            # Optional[Tuple[int, int]] becomes (int * int) option.
-                            # OCaml parses int * int option as int * (int option).
+                            # Optional[Tuple[...]] in Python must translate to
+                            # (...) option in OCaml (i.e., explicit parentheses).
                             return f"({inner.strip()}) option"
                         case _:
                             return f"{inner} option"
