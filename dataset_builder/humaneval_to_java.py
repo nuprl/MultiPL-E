@@ -79,10 +79,12 @@ class Translator(humaneval_to_cpp.Translator):
         return self.optional_type + "<%s>" % self.box_type(types)
 
     def gen_optional(self, types, elem):
-        '''Generate Optional as 
-            `Optional.of`
-        '''
-        return f"{self.make_optional}(%s)"%elem
+        if elem == self.none_type:
+            return elem
+        return f"{self.make_optional}({elem})"
+
+    def gen_expected_tuple(self, elements):
+        return self.gen_typed_tuple(elements, self.gen_optional)
 
     def gen_tuple_type(self, elem_types):
         '''Generate Pair<T1, T2>'''
@@ -209,6 +211,10 @@ class Translator(humaneval_to_cpp.Translator):
     def update_type(self, right: Tuple[ast.Expr, str], expected_type: Tuple[str]) -> str:
         if self.is_primitive_type(expected_type) and self.translate_pytype(right[1]) != expected_type:
             return f"({expected_type}){right[0]}"
+
+        # Pair.with already has the expected Optional fields.
+        if expected_type.startswith(f"{self.tuple_type}<") and right[0].startswith(self.make_tuple):
+            return super().update_type(right, expected_type)
 
         if expected_type.find(self.optional_type) != -1 and right[0].find(self.none_type) == -1:
             return self.gen_optional('', right[0])

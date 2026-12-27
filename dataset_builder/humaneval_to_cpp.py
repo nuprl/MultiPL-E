@@ -326,6 +326,21 @@ class Translator:
         '''Generate C++ std::option<T>()'''
         return self.gen_optional_type(types) + "(" + elem + ")"
 
+    def gen_typed_tuple(self, elements, optional_field):
+        """Type optional fields from the return annotation, even when all are present."""
+        match self.ret_ann:
+            case ast.Subscript(value=ast.Name(id="Tuple"), slice=ast.Tuple(elts=fields)):
+                if self.tuple_has_ellipsis or len(fields) != len(elements):
+                    return self.gen_tuple(elements)
+                values = []
+                for field, (value, _) in zip(fields, elements):
+                    match field:
+                        case ast.Subscript(value=ast.Name(id="Optional")):
+                            value = optional_field(field, value)
+                    values.append(value)
+                return self.gen_make_tuple(", ".join(values)), ast.Tuple([t for _, t in elements])
+        return self.gen_tuple(elements)
+
     def gen_tuple(self, t: List[Tuple[str, ast.Expr]]) -> Tuple[str, ast.Tuple]:
         """Translate a tuple with elements t
         A tuple (x, y, z) translates to make_tuple{ x, y, z }

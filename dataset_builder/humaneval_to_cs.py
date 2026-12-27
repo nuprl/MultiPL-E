@@ -93,6 +93,12 @@ class Translator(humaneval_to_cpp.Translator):
         if elem == self.none_type:
             return "(" + self.optional_type + "<%s>" % elem_type + ")" + elem
         return elem
+
+    def gen_expected_tuple(self, elements):
+        # Tuple.Create infers its type arguments from the values, including non-null ones.
+        return self.gen_typed_tuple(
+            elements, lambda field, value: f"({self.translate_pytype(field)})({value})"
+        )
     
     def gen_union(self, elems):
         raise Exception("C# do not support union")

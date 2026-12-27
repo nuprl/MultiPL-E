@@ -11,7 +11,7 @@ from base_language_translator import LanguageTranslator
 from typing import List
 
 
-def translate_expr(translator, py_expr: ast.AST):
+def translate_expr(translator, py_expr: ast.AST, *, is_expected=False):
     """
     Translates a Python expression to Language L.
     """
@@ -26,7 +26,10 @@ def translate_expr(translator, py_expr: ast.AST):
         case ast.List(elts=elts):
             return translator.gen_list([translate_expr(translator, e) for e in elts])
         case ast.Tuple(elts=elts):
-            return translator.gen_tuple([translate_expr(translator, e) for e in elts])
+            elements = [translate_expr(translator, e) for e in elts]
+            if is_expected and hasattr(translator, "gen_expected_tuple"):
+                return translator.gen_expected_tuple(elements)
+            return translator.gen_tuple(elements)
         case ast.Set(elts=elts):
             return translator.gen_set([translate_expr(translator, e) for e in elts])
         case ast.Dict(keys=keys, values=values):
@@ -115,7 +118,7 @@ class PromptVisitor(ast.NodeVisitor):
                         output = ast.parse(doclist[1].strip()).body[0].value
                         transl_funccall = translate_expr(
                             self.translator, funcCall)
-                        transl_output = translate_expr(self.translator, output)
+                        transl_output = translate_expr(self.translator, output, is_expected=True)
                         if hasattr(self.translator, "finalize"):
                             transl_funccall = self.translator.finalize(
                                 transl_funccall, "lhs")
@@ -232,7 +235,7 @@ def translate_tests(
             ):
                 try:
                     left = translate_expr(translator, left)
-                    right = translate_expr(translator, right)
+                    right = translate_expr(translator, right, is_expected=True)
                     if hasattr(translator, "finalize"):
                         left = translator.finalize(left, "lhs")
                         right = translator.finalize(right, "rhs")
