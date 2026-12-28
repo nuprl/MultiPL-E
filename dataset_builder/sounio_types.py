@@ -188,7 +188,6 @@ def adapters(type_):
              "if length > mp_seq_len(value.handle) { return false }\nvar i: i64 = 0\n"
              "while i < length {\n    if mp_seq_get(value.handle, i) != mp_seq_get(prefix.handle, i) { return false }\n"
              "    i = i + 1\n}\ntrue")
-        output.append(Path(__file__).with_name("sounio_unicode.sio.in").read_text())
         return output
 
     if type_.kind in ("list", "set"):

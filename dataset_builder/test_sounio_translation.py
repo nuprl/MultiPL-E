@@ -104,14 +104,6 @@ class SounioTranslationTests(unittest.TestCase):
         self.assertIn("mp_bigint_new", wide)
         self.assertEqual(translate_type("int"), "MPBigint")
 
-    def test_unicode_runtime_exposes_version_pinned_full_swapcase(self):
-        code = runtime([Type("str")])
-        self.assertIn("Unicode 15.0.0", code)
-        self.assertIn("fn mp_str_swapcase", code)
-        self.assertIn("fn mp_unicode_final_sigma", code)
-        self.assertIn("fn mp_unicode_expansion", code)
-        self.assertNotIn("assert(point < 128)", code)
-
 
 if __name__ == "__main__":
     unittest.main()

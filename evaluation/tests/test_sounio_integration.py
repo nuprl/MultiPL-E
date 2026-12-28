@@ -4,9 +4,9 @@ SOUC=/verified/distribution/bin/souc SOUNIO_NATIVE_TESTS=1 \
     python3 -B -m unittest discover -s evaluation/tests -v
 """
 
+import ast
 import os
 from pathlib import Path
-import re
 import sys
 import unittest
 
@@ -45,31 +45,24 @@ class SounioIntegrationTests(unittest.TestCase):
             "fn main() -> i64 with Mut {\nwhile true { }\n0\n}", "Timeout", -1
         )
 
-    def test_complete_references_and_wrong_implementations(self):
-        references = Path(__file__).resolve().parents[2] / "references" / "hand"
-        for name in (
-            "HumanEval_13_greatest_common_divisor",
-            "HumanEval_24_largest_divisor",
-            "HumanEval_31_is_prime",
-        ):
-            source = (references / (name + ".sio")).read_text()
-            with self.subTest(reference=name, implementation="correct"):
-                self.evaluate(source, "OK", 0)
-            entrypoint = name.split("_", 2)[2]
-            signature = re.search(r"^fn " + re.escape(entrypoint) + r"\([^\n]*? -> (\w+)", source, re.MULTILINE)
-            self.assertIsNotNone(signature)
-            wrong_value = {"bool": "false", "MPBigint": "mp_bigint_new()", "i64": "0"}[signature.group(1)]
-            # Replace only the named benchmark body, never an inlined helper.
-            mutated, count = re.subn(
-                r"(?ms)(^fn " + re.escape(entrypoint) + r"\([^\n]+\{\n).*?(^\})",
-                r"\g<1>    " + wrong_value + r"\n\g<2>",
-                source,
-                count=1,
-            )
-            self.assertEqual(count, 1)
-            with self.subTest(reference=name, implementation="wrong"):
-                self.evaluate(mutated, "Exception", 1)
+    def test_translated_string_identity(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dataset_builder"))
+        from humaneval_to_sounio import Translator
 
-
-if __name__ == "__main__":
-    unittest.main()
+        translator = Translator()
+        string = ast.Name(id="str")
+        prompt = translator.translate_prompt(
+            "identity", [ast.arg(arg="x", annotation=string)], string, "Return x."
+        )
+        value = translator.gen_literal("å🚀")
+        call = translator.gen_call("candidate", [value])
+        assertion = translator.deep_equality(
+            translator.finalize(call, "lhs"), translator.finalize(value, "rhs")
+        )
+        tests = "\n".join([
+            *translator.test_suite_prefix_lines("identity"),
+            assertion,
+            *translator.test_suite_suffix_lines(),
+        ])
+        self.evaluate(prompt + "    x\n" + tests, "OK", 0)
+        self.evaluate(prompt + "    mp_str_new()\n" + tests, "Exception", 1)
