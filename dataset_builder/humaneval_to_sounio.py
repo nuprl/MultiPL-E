@@ -1,14 +1,49 @@
-"""Type-directed MultiPL-E adapter for the pinned native Madaros toolchain.
-
-Compound literals remain structured until their expected type is known.
-Generated adapters use dynamic stable handles, not Rust-shaped prelude APIs.
-"""
+"""Translate Python annotations and structured literals to Sounio stdlib calls."""
 
 import ast
 from dataclasses import dataclass
-from typing import List, Optional
 
-from sounio_types import EFFECTS, Type, equal, parse_type, runtime
+EFFECTS = " with Alloc, Mut, Panic, Div"
+
+
+@dataclass(frozen=True)
+class Type:
+    kind: str
+    args: tuple = ()
+
+
+def parse_type(node):
+    if isinstance(node, str):
+        node = ast.parse(node, mode="eval").body
+    if isinstance(node, ast.Name):
+        # A fixed annotation-only contract: test values never select types.
+        names = {"int": "bigint", "float": "f64", "bool": "bool", "str": "str"}
+        if node.id in names:
+            return Type(names[node.id])
+        raise ValueError(f"Unsupported Sounio annotation: {node.id}")
+    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
+        kinds = {
+            "List": ("list", 1),
+            "Tuple": ("tuple", None),
+            "Dict": ("dict", 2),
+            "Optional": ("option", 1),
+            "Set": ("set", 1),
+        }
+        if node.value.id not in kinds:
+            raise ValueError(f"Unsupported Sounio generic: {node.value.id}")
+        kind, arity = kinds[node.value.id]
+        nodes = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+        if arity is not None and len(nodes) != arity:
+            raise ValueError(f"Invalid arity for {node.value.id}")
+        if kind == "tuple" and len(nodes) < 2:
+            raise ValueError("A product needs at least two fields")
+        result = Type(kind, tuple(parse_type(child) for child in nodes))
+        if kind in ("dict", "set") and result.args[0] not in KEY_EQUALITY:
+            raise ValueError("Unsupported Sounio key type")
+        return result
+    raise ValueError(
+        f"Unsupported Sounio annotation: {ast.dump(node) if node else None}"
+    )
 
 
 @dataclass(frozen=True)
@@ -16,123 +51,110 @@ class Expression:
     kind: str
     value: object = None
     children: tuple = ()
-    type: Optional[Type] = None
+
+
+class Rendered(str):
+    """Keep the expected literal alongside its printable doctest form."""
+
+    expr: Expression
 
 
 def translate_type(annotation):
-    return parse_type(annotation).code
+    return ty(parse_type(annotation))
 
 
-def _construct(type_, statements):
-    return "{\n    let value = " + type_.prefix + "_new()\n" + "".join(
-        "    " + statement + "\n" for statement in statements
-    ) + "    value\n}"
+def walk(t):
+    yield t
+    for arg in t.args:
+        yield from walk(arg)
 
 
-def coerce(expression, annotation):
-    """Render for the expected type recursively, without parsing emitted text."""
-    type_ = annotation if isinstance(annotation, Type) else parse_type(annotation)
-    if not isinstance(expression, Expression):
-        raise ValueError("Untyped Sounio expression")
-    if expression.kind == "code":
-        if expression.type == type_:
-            return expression.value
-        if expression.type == Type("i64") and type_ == Type("f64"):
-            return f"({expression.value} as f64)"
-        raise ValueError(f"Cannot coerce {expression.type} to {type_}")
-    if type_.kind == "option":
-        if expression.kind == "literal" and expression.value is None:
-            return type_.prefix + "_none()"
-        return type_.prefix + "_some(" + coerce(expression, type_.args[0]) + ")"
-    if expression.kind == "literal":
-        value = expression.value
-        if type_.kind == "bigint" and type(value) is int:
-            if -(1 << 63) <= value < (1 << 63):
-                return "mp_bigint_from_i64(" + coerce(expression, Type("i64")) + ")"
-            digits = str(value).lstrip("-")
-            groups = [digits[max(0, end - 9):end].lstrip("0") or "0"
-                      for end in range(len(digits), 0, -9)]
-            statements = ["mp_header_set(value.handle, 1, 1)",
-                          "mp_seq_set(value.handle, 0, " + ("-1" if value < 0 else "1") + ")"]
-            statements += [f"mp_seq_push(value.handle, {group})" for group in groups]
-            return _construct(type_, statements)
-        if type_.kind == "str" and isinstance(value, str):
-            return _construct(type_, [
-                f"mp_seq_push(value.handle, {ord(character)})" for character in value
-            ])
-        if type_.kind == "bool" and isinstance(value, bool):
-            return "true" if value else "false"
-        if type_.kind == "i64" and type(value) is int:
-            if not -(1 << 63) <= value < (1 << 63):
-                raise ValueError("Integer literal outside Sounio i64 range")
-            if value == -(1 << 63):
-                return "(0 - 9223372036854775807 - 1)"
-            return str(value)
-        if type_.kind == "f64" and type(value) in (int, float):
-            # Decimal serialization belongs to the translation harness, not
-            # an independent numerical reference or benchmark algorithm.
-            return repr(float(value))
-        raise ValueError(f"Literal {value!r} does not match {type_}")
-    if type_.kind == "list" and expression.kind == "list":
-        return _construct(type_, [
-            f"{type_.prefix}_push(value, {coerce(child, type_.args[0])})"
-            for child in expression.children
-        ])
-    if type_.kind == "set" and expression.kind == "set":
-        return _construct(type_, [
-            f"{type_.prefix}_add(value, {coerce(child, type_.args[0])})"
-            for child in expression.children
-        ])
-    if type_.kind == "tuple" and expression.kind == "tuple":
-        if len(expression.children) != len(type_.args):
-            raise ValueError("Tuple literal has the wrong arity")
-        return type_.prefix + "_new(" + ", ".join(
-            coerce(child, expected) for child, expected in zip(expression.children, type_.args)
-        ) + ")"
-    if type_.kind == "dict" and expression.kind == "dict":
-        return _construct(type_, [
-            f"{type_.prefix}_set(value, {coerce(key, type_.args[0])}, {coerce(item, type_.args[1])})"
-            for key, item in expression.children
-        ])
-    raise ValueError(f"Cannot render {expression.kind} as {type_}")
+def split(t):
+    """Lower a tuple to a right-nested product of word-sized handles."""
+    return (t.args[0], t.args[1] if len(t.args) == 2 else Type("tuple", t.args[1:]))
+
+
+def ty(t):
+    if not t.args:
+        return {
+            "bigint": "BigInt",
+            "str": "Text",
+            "bool": "bool",
+            "f64": "f64",
+        }[t.kind]
+    return (
+        {
+            "list": "HeapVec",
+            "option": "Maybe",
+            "tuple": "Product",
+            "dict": "FlatMap",
+            "set": "FlatSet",
+        }[t.kind]
+        + "<"
+        + ",".join(map(ty, split(t) if t.kind == "tuple" else t.args))
+        + ">"
+    )
+
+
+def ctor(t):
+    return ty(t).replace("<", "::<", 1) + "::"
+
+
+def empty(t):
+    if t.kind == "tuple":
+        return ctor(t) + "pair(" + ",".join(map(empty, split(t))) + ")"
+    if t.args:
+        return (
+            ctor(t)
+            + {
+                "list": "new()",
+                "option": "absent()",
+                "dict": "empty_map()",
+                "set": "empty_set()",
+            }[t.kind]
+        )
+    return {
+        "bigint": "big_from_i64(0)",
+        "str": "text_new()",
+        "bool": "false",
+        "f64": "0.0",
+    }[t.kind]
+
+
+KEY_EQUALITY = {
+    Type("str"): "text_eq",
+    Type("bigint"): "big_eq",
+    Type("tuple", (Type("bigint"), Type("bigint"))): "same_pair",
+}
+
+
+def eq(t):
+    return KEY_EQUALITY[t]
+
+
+def parts(e, t):
+    if e.kind != "tuple" or len(e.children) != len(t.args):
+        raise ValueError("Invalid tuple literal")
+    return zip(
+        (
+            e.children[0],
+            e.children[1]
+            if len(e.children) == 2
+            else Expression("tuple", children=e.children[1:]),
+        ),
+        split(t),
+    )
 
 
 class Translator:
-    stop = ["\n}"]
-
     def __init__(self):
+        self.stop = ["\n}"]
         self.type = None
         self.entry_point = None
+        self.idx = 0
 
     def file_ext(self):
         return "sio"
-
-    def translate_prompt(self, name: str, args: List[ast.arg], returns,
-                         description: str) -> Optional[str]:
-        self.entry_point = name
-        try:
-            argument_types = [parse_type(arg.annotation) for arg in args]
-            return_type = parse_type(returns)
-        except ValueError as error:
-            print(error)
-            self.type = None
-            return None
-        self.type = (argument_types, return_type)
-        declaration = ", ".join(
-            arg.arg + ": " + type_.code for arg, type_ in zip(args, argument_types)
-        )
-        comments = "\n".join("// " + line for line in description.strip().splitlines())
-        helpers = runtime([*argument_types, return_type])
-        return (
-            helpers + "// Compound adapters use mp_<type>_new/get/push/set/len/eq.\n"
-            "// Strings contain Unicode code points; concat and slice return new values.\n"
-            "// Lists/dictionaries preserve shared mutable handles across growth.\n"
-            "// All Python int annotations use immutable MPBigint, including nested types.\n"
-            "// Arithmetic: mp_bigint_add/sub/mul/floordiv/mod/eq/lt; never native handle arithmetic.\n"
-            "// Container indices and lengths use native i64; conversion to i64 is checked.\n"
-            + comments + "\n"
-            + f"fn {name}({declaration}) -> {return_type.code}{EFFECTS} {{\n"
-        )
 
     def gen_literal(self, value):
         return Expression("literal", value)
@@ -154,35 +176,165 @@ class Translator:
             raise ValueError("Dictionary literal keys/values differ in length")
         return Expression("dict", children=tuple(zip(keys, values)))
 
-    def gen_call(self, function, arguments):
-        if function not in ("candidate", self.entry_point):
-            raise ValueError(f"Unsupported translated call: {function}")
-        expected, result = self.type
-        if len(arguments) != len(expected):
-            raise ValueError("Candidate call has the wrong arity")
-        call = self.entry_point + "(" + ", ".join(
-            coerce(value, type_) for value, type_ in zip(arguments, expected)
-        ) + ")"
-        return Expression("code", call, type=result)
-
-    def finalize(self, expression, context):
-        if context not in ("lhs", "rhs"):
-            raise ValueError(f"Invalid Sounio expression context: {context}")
-        return coerce(expression, self.type[1])
-
-    def deep_equality(self, left, right):
-        return "    assert(" + equal(self.type[1], left, right) + ")"
-
     def test_suite_prefix_lines(self, entry_point):
         return ["}", "", "fn main() -> i64" + EFFECTS + " {"]
 
     def test_suite_suffix_lines(self):
         return ["    0", "}", ""]
 
+    def translate_prompt(self, name, args, returns, description):
+        self.entry_point = name
+        try:
+            self.type = ([parse_type(a.annotation) for a in args], parse_type(returns))
+        except ValueError:
+            self.type = None
+            return None
+        self.idx = 0
+        decl = ", ".join((a.arg + ": " + ty(t) for a, t in zip(args, self.type[0])))
+        comments = "\n".join("// " + line for line in description.splitlines())
+        sig = f"fn {name}({decl}) -> {ty(self.type[1])}{EFFECTS} {{\n"
+        types = {part for t in [*self.type[0], self.type[1]] for part in walk(t)}
+        kinds = {t.kind for t in types}
+        imports = "use math::bigint::*;\nuse collections::heap_vec::*;\n"
+        if "str" in kinds:
+            imports += "use str::text::*;\n"
+        if kinds & {"tuple", "option"}:
+            imports += "use collections::products::*;\n"
+        if kinds & {"dict", "set"}:
+            imports += "use collections::flat_map::*;\n"
+        if any(t.kind in ("dict", "set") and t.args[0].kind == "tuple" for t in types):
+            imports += "fn same_pair(a: Product<BigInt,BigInt>, b: Product<BigInt,BigInt>) -> bool { big_eq(a.first(),b.first()) && big_eq(a.second(),b.second()) }\n"
+        return imports + comments + "\n" + sig
+
+    def name(self):
+        self.idx += 1
+        return "local" + str(self.idx)
+
+    def literal(self, e, t):
+        k = t.kind
+        if k == "str":
+            if not isinstance(e.value, str):
+                raise ValueError("Expected a string literal")
+            # Keep long strings and escape-sensitive characters out of source literals.
+            if len(e.value) <= 96 and all(
+                32 <= ord(c) < 127 and c not in ('"', "\\") for c in e.value
+            ):
+                return 'text_ascii("' + e.value + '")'
+            v = self.name()
+            return (
+                "{\n    let "
+                + v
+                + " = text_new()\n"
+                + "".join(f"    text_push({v},{ord(c)})\n" for c in e.value)
+                + "    "
+                + v
+                + "\n}"
+            )
+        if k == "option":
+            return (
+                empty(t)
+                if e.kind == "literal" and e.value is None
+                else ctor(t) + "present(" + self.literal(e, t.args[0]) + ")"
+            )
+        if k == "tuple":
+            return (
+                ctor(t)
+                + "pair("
+                + ",".join((self.literal(c, a) for c, a in parts(e, t)))
+                + ")"
+            )
+        if k in ("list", "dict", "set"):
+            if e.kind != k:
+                raise ValueError(f"Expected {k}")
+            v = self.name()
+            r = "{\n    var " + v + " = " + empty(t) + "\n"
+            a = t.args[0]
+            for c in e.children:
+                if k == "list":
+                    r += f"    assert({v}.try_push({self.literal(c, a)}))\n"
+                if k == "dict":
+                    r += f"    {v}.put({self.literal(c[0], a)}, {self.literal(c[1], t.args[1])}, {eq(a)})\n"
+                if k == "set":
+                    r += f"    {v}.include({self.literal(c, a)}, {eq(a)})\n"
+            return r + "    " + v + "\n}"
+        if k == "bigint":
+            if e.kind != "literal" or type(e.value) != int:
+                raise ValueError(e)
+            if -(1 << 63) < e.value < 1 << 63:
+                return f"big_from_i64({e.value})"
+            return f'big_from_decimal("{e.value}")'
+        if k == "bool" and type(e.value) is bool:
+            return "true" if e.value else "false"
+        if k == "f64" and type(e.value) in (int, float):
+            return repr(float(e.value))
+        raise ValueError(f"Invalid literal for {t}")
+
+    def compare(self, actual, e, t, lines):
+        k = t.kind
+        if t.kind in ("list", "set", "dict") and e.kind != t.kind:
+            raise ValueError(f"Expected {t.kind}")
+        if not t.args:
+            x = self.literal(e, t)
+            if k in ("bigint", "str"):
+                lines.append(f"assert({eq(t)}({actual},{x}))")
+            else:
+                lines.append(f"assert({actual} == {x})")
+            return
+        v = self.name()
+        lines.append(f"let {v}: {ty(t)} = {actual}")
+        if k == "tuple":
+            for field, (c, a) in zip(("first", "second"), parts(e, t)):
+                self.compare(f"{v}.{field}()", c, a, lines)
+        if k == "option":
+            if e.kind == "literal" and e.value is None:
+                lines.append(f"assert(!{v}.has_value())")
+            else:
+                lines.append(f"assert({v}.has_value())")
+                self.compare(f"{v}.unwrap_value()", e, t.args[0], lines)
+        if k in ("list", "set", "dict"):
+            method = {"list": "len", "set": "count_set", "dict": "count_map"}[k]
+            lines.append(f"assert({v}.{method}() == {len(e.children)})")
+            a = t.args[0]
+            for i, c in enumerate(e.children):
+                if k == "list":
+                    self.compare(f"{v}.get({i})", c, a, lines)
+                if k == "set":
+                    lines.append(f"assert({v}.includes({self.literal(c, a)},{eq(a)}))")
+                if k == "dict":
+                    idx = self.name()
+                    lines.extend(
+                        [
+                            f"let {idx} = {v}.find_key({self.literal(c[0], a)},{eq(a)})",
+                            f"assert({idx} >= 0)",
+                        ]
+                    )
+                    self.compare(f"{v}.value_at({idx})", c[1], t.args[1], lines)
+
+    def finalize(self, e, side):
+        if side == "lhs":
+            return e
+        before = self.idx
+        self.idx = 0
+        result = Rendered(self.literal(e, self.type[1]))
+        result.expr = e
+        self.idx = before
+        return result
+
+    def gen_call(self, f, args):
+        if f not in ("candidate", self.entry_point):
+            raise ValueError(f)
+        # Calls use block-local temporaries. Keep duplicate calls comparable
+        # without resetting the counter for bindings in the test function.
+        before = self.idx
+        self.idx = 0
+        values = [self.literal(e, t) for e, t in zip(args, self.type[0], strict=True)]
+        self.idx = before
+        return self.entry_point + "(" + ", ".join(values) + ")"
+
+    def deep_equality(self, left, right):
+        lines = []
+        self.compare(left, right.expr, self.type[1], lines)
+        return "    " + "\n    ".join(lines)
+
     def no_completion_prompt_stub(self):
-        result = self.type[1]
-        defaults = {"i64": "0", "f64": "0.0", "bool": "false"}
-        default = defaults.get(result.kind, result.code + " { handle: 0 }")
-        # Unreachable fallback keeps the return type explicit. A native false
-        # assertion is independently tested to fail; this is not a solution.
-        return "    // Unimplemented reference: must never count as a pass.\n    assert(false)\n    " + default + "\n"
+        return "    assert(false)\n    " + empty(self.type[1]) + "\n"
