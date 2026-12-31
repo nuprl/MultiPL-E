@@ -11,7 +11,8 @@ def eval_script(path: Path):
     stderr = None
     exit_code = None
     try:
-        build = subprocess.run(["go", "test", path],
+        # -v shows the output of passing tests, which includes the end marker.
+        build = subprocess.run(["go", "test", "-v", path],
                                timeout=30,
                                stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE)

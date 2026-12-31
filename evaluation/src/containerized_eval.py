@@ -30,6 +30,7 @@ import eval_v
 import eval_lean
 import eval_dart
 import tempfile
+from end_marker import has_end_marker
 
 
 EVALUATORS = {
@@ -67,7 +68,7 @@ EVALUATORS = {
     "dart": (eval_dart.eval_script, ".dart"),
 }
 
-def eval_string_script(language, program):
+def eval_string_script(language, program, end_marker=None):
     if language in EVALUATORS:
         (eval_script, file_ext) = EVALUATORS[language]
     else:
@@ -91,6 +92,12 @@ def eval_string_script(language, program):
             result["stderr"] = result["stderr"].decode("utf-8", errors="ignore")
         assert type(result["stdout"]) == str
         assert type(result["stderr"]) == str
+        # The tests print end_marker after the last assertion (see end_marker.py).
+        # Without it, the program stopped before its tests finished. Check
+        # before the output is cut to 2K below.
+        output = result["stdout"] + "\n" + result["stderr"]
+        if end_marker is not None and result["status"] == "OK" and not has_end_marker(output, end_marker):
+            result["status"] = "EarlyExit"
         return {
             "program": program,
             "stdout": result['stdout'].replace("!!int", "")[:2048],
