@@ -181,7 +181,7 @@ end
         ]
 
     def test_suite_suffix_lines(self) -> List[str]:
-        return ["end", "", "test_humaneval()"]
+        return ["end", "", "test_humaneval()", 'print("\\nMULTIPL_E_END_OF_TESTS")']
 
     def deep_equality(self, left: TargetExp, right: TargetExp) -> str:
         """

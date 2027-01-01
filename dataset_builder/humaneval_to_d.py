@@ -89,6 +89,7 @@ class Translator:
 
     def test_suite_suffix_lines(self) -> List[str]:
         return [
+            '    { import std.stdio : writeln; writeln("\\nMULTIPL_E_END_OF_TESTS"); }',
             "}",
             "void main(){}"
         ]

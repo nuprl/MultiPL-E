@@ -3,11 +3,10 @@ import signal
 import fcntl
 import time
 import subprocess
-from typing import List, Optional
+from typing import List
 
 MAX_BYTES_PER_READ = 1024
 SLEEP_BETWEEN_READS = 0.1
-MAX_READS_AFTER_EXIT = 1024
 
 
 class Result:
@@ -29,22 +28,6 @@ def set_nonblocking(reader):
     fcntl.fcntl(fd, fcntl.F_SETFL, fl | os.O_NONBLOCK)
 
 
-def save_output(saved: List[bytes], tail: bytearray, data: Optional[bytes], max_output_size: int):
-    """
-    Saves the first max_output_size bytes of a stream in saved, and the last
-    max_output_size bytes after them in tail.
-    """
-    # data may be None if the stream is closed. Without this check,
-    # test_close_output fails.
-    if data is None:
-        return
-    if sum(len(b) for b in saved) < max_output_size:
-        saved.append(data)
-    else:
-        tail += data
-        del tail[:-max_output_size]
-
-
 def run(
     args: List[str],
     timeout_seconds: int = 15,
@@ -55,9 +38,7 @@ def run(
     """
     Runs the given program with arguments. After the timeout elapses, kills the process
     and all other processes in the process group. Captures at most max_output_size bytes
-    of stdout and stderr each, and discards any output beyond that. If the program
-    exits before the timeout, it also keeps the last max_output_size bytes, where the
-    tests print their end marker (see end_marker.py).
+    from the end of stdout and the beginning of stderr.
     """
     p = subprocess.Popen(
         args,
@@ -76,14 +57,20 @@ def run(
 
     # We sleep for 0.1 seconds in each iteration.
     max_iterations = timeout_seconds * 10
-    stdout_saved_bytes = []
+    stdout = b""
     stderr_saved_bytes = []
-    stdout_tail = bytearray()
-    stderr_tail = bytearray()
+    stderr_bytes_read = 0
 
     for _ in range(max_iterations):
-        save_output(stdout_saved_bytes, stdout_tail, p.stdout.read(MAX_BYTES_PER_READ), max_output_size)
-        save_output(stderr_saved_bytes, stderr_tail, p.stderr.read(MAX_BYTES_PER_READ), max_output_size)
+        this_stdout_read = p.stdout.read(MAX_BYTES_PER_READ)
+        this_stderr_read = p.stderr.read(MAX_BYTES_PER_READ)
+        # this_stdout_read and this_stderr_read may be None if stdout or stderr
+        # are closed. Without these checks, test_close_output fails.
+        if this_stdout_read:
+            stdout = (stdout + this_stdout_read)[-max_output_size:]
+        if this_stderr_read is not None and stderr_bytes_read < max_output_size:
+            stderr_saved_bytes.append(this_stderr_read)
+            stderr_bytes_read += len(this_stderr_read)
         exit_code = p.poll()
         if exit_code is not None:
             break
@@ -97,19 +84,9 @@ def run(
 
     timeout = exit_code is None
     exit_code = exit_code if exit_code is not None else -1
-    if timeout:
-        stdout_tail.clear()
-        stderr_tail.clear()
-    else:
-        # A program that writes quickly and then exits leaves output in the
-        # pipes that the loop above did not read. Read it, or the end marker is lost.
-        for _ in range(MAX_READS_AFTER_EXIT):
-            this_stdout_read = p.stdout.read(MAX_BYTES_PER_READ)
-            this_stderr_read = p.stderr.read(MAX_BYTES_PER_READ)
-            if not this_stdout_read and not this_stderr_read:
-                break
-            save_output(stdout_saved_bytes, stdout_tail, this_stdout_read, max_output_size)
-            save_output(stderr_saved_bytes, stderr_tail, this_stderr_read, max_output_size)
-    stdout = (b"".join(stdout_saved_bytes) + stdout_tail).decode("utf-8", errors="ignore")
-    stderr = (b"".join(stderr_saved_bytes) + stderr_tail).decode("utf-8", errors="ignore")
+    # The last line of stdout can still be in the pipe when the process exits.
+    if not timeout:
+        stdout = (stdout + (p.stdout.read(1024 * 1024) or b""))[-max_output_size:]
+    stdout = stdout.decode("utf-8", errors="ignore")
+    stderr = b"".join(stderr_saved_bytes).decode("utf-8", errors="ignore")
     return Result(timeout=timeout, exit_code=exit_code, stdout=stdout, stderr=stderr)

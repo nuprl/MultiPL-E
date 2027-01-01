@@ -155,7 +155,8 @@ class Translator:
         return [
             "}",
             "",
-            "run_test"
+            "run_test",
+            r"printf '\nMULTIPL_E_END_OF_TESTS\n'"
         ]
 
     def deep_equality(self, left: str, right: str) -> str:

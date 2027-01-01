@@ -148,6 +148,7 @@ class Translator:
         This code goes at the end of the test suite.
         """
         return [
+            '  print "\\nMULTIPL_E_END_OF_TESTS\\n";',
             "}",
         ]
 

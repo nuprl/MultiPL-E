@@ -157,7 +157,7 @@ class Translator:
         ]
 
     def test_suite_suffix_lines(self) -> List[str]:
-        return ["}", "", "test();"]
+        return ["}", "", "test();", 'console.log("\\nMULTIPL_E_END_OF_TESTS");']
 
     def deep_equality(self, left: str, right: str) -> str:
         """

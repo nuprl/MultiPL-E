@@ -37,7 +37,7 @@ class Translator:
         ]
 
     def test_suite_suffix_lines(self) -> List[str]:
-        return ["  0", "", "test()"]
+        return ['  printfn "\\nMULTIPL_E_END_OF_TESTS"', "  0", "", "test()"]
 
     def deep_equality(self, left: str, right: str) -> str:
         """

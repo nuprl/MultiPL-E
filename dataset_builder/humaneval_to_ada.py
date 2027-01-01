@@ -719,6 +719,7 @@ class Translator(LanguageTranslator[TargetExp]):
             "end Placeholder;",
             "",
             self.package_imports().strip(),
+            "with Ada.Text_IO;",
             "with Placeholder; use Placeholder;",
             "",
             "procedure Main is",
@@ -734,7 +735,7 @@ class Translator(LanguageTranslator[TargetExp]):
         """
         This code goes at the end of the test suite.
         """
-        return ["end Main;"]
+        return ["   Ada.Text_IO.New_Line;", '   Ada.Text_IO.Put_Line ("MULTIPL_E_END_OF_TESTS");', "end Main;"]
 
     def deep_equality(self, left: TargetExp, right: TargetExp) -> str:
         """

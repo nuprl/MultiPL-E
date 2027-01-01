@@ -104,7 +104,7 @@ class Translator:
         """
         This code goes at the end of the test suite.
         """
-        return ["end"]
+        return [r"  fprintf('\nMULTIPL_E_END_OF_TESTS\n');", "end"]
 
     def deep_equality(self, left, right) -> str:
         """
