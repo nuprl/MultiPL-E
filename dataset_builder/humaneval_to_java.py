@@ -202,7 +202,8 @@ class Translator(humaneval_to_cpp.Translator):
     def test_suite_suffix_lines(self) -> List[str]:
         '''End class definition and main definition
         '''
-        return [self.indent + "}\n",
+        return [self.indent * 2 + 'System.out.println("\\nMULTIPL_E_END_OF_TESTS");',
+        self.indent + "}\n",
         "}\n"
         ]
     

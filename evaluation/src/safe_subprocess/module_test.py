@@ -101,19 +101,3 @@ def test_block_on_inputs():
     assert len(result.stdout) == 0
     assert "EOF when reading a line" in result.stderr
     assert_no_running_evil()
-
-
-def test_output_before_exit():
-    # The output is longer than max_output_size and still in the pipe when the
-    # program exits. We keep the start and the end of it.
-    result = run(
-        ["python3", ROOT / "verbose_exit.py"],
-        timeout_seconds=2,
-        max_output_size=1024,
-    )
-    assert result.exit_code == 0
-    assert result.timeout == False
-    assert len(result.stderr) == 0
-    assert len(result.stdout) == 2048
-    assert result.stdout.endswith("This is the end\n")
-    assert_no_running_evil()

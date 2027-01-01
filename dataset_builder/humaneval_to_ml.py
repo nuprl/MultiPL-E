@@ -117,7 +117,7 @@ class Translator:
     def test_suite_prefix_lines(self, entry_point):
         return ["", "let assertions =", f" let candidate = {entry_point} in"]
     def test_suite_suffix_lines(self):
-        return ["  ()", "", ]
+        return ['  print_endline "\\nMULTIPL_E_END_OF_TESTS"', ""]
     def gen_literal(self, c: bool | str| int | float):
         if type(c) == bool: 
             return str(c).lower()

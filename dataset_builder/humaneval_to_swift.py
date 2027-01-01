@@ -670,7 +670,7 @@ func ==(left: [(Int, Int)], right: [(Int, Int)]) -> Bool {
         """
         This code goes at the end of the test suite.
         """
-        return []
+        return ['print("\\nMULTIPL_E_END_OF_TESTS")']
 
     def stop(self) -> List[str]:
         """

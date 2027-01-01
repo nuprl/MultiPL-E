@@ -254,9 +254,7 @@ class Translator:
         ])
 
     def test_suite_suffix_lines(self) -> List[str]:
-        '''Add an empty curly brace
-        '''
-        return ["}\n"]
+        return ['    puts("\\nMULTIPL_E_END_OF_TESTS");', "}\n"]
 
     def deep_equality(self, left: Tuple[str, ast.Expr], right: Tuple[str, ast.Expr]) -> str:
         """

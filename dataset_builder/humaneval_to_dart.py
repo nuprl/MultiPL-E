@@ -114,6 +114,7 @@ class Translator:
 
     def test_suite_suffix_lines(self) -> List[str]:
         return [
+            '  print("\\nMULTIPL_E_END_OF_TESTS");',
             "}",
             "",
             "void expect(dynamic a, dynamic b) {",

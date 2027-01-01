@@ -105,7 +105,7 @@ class Translator:
         return []
 
     def test_suite_suffix_lines(self):
-        return []
+        return ['#eval IO.println "\\nMULTIPL_E_END_OF_TESTS"']
 
     def gen_list(self, elements: List[str]):
         return f"[{', '.join(elements)}]"

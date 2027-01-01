@@ -34,7 +34,7 @@ class Translator(LanguageTranslator[TargetExp]):
         ]
 
     def test_suite_suffix_lines(self) -> List[str]:
-        return ["end", "", "os.exit(lu.LuaUnit.run())"]
+        return ['    print("\\nMULTIPL_E_END_OF_TESTS")', "end", "", "os.exit(lu.LuaUnit.run())"]
 
     def deep_equality(self, left: TargetExp, right: TargetExp) -> str:
         """

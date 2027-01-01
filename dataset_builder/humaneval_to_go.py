@@ -155,6 +155,7 @@ import (
             "			}",
             "		})",
             "	}",
+            '\tfmt.Println("\\nMULTIPL_E_END_OF_TESTS")',
             "}\n"
         ]
 

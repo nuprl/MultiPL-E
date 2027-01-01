@@ -83,7 +83,7 @@ class Translator:
         return []
 
     def test_suite_suffix_lines(self):
-        return []
+        return ['Goal True. idtac "MULTIPL_E_END_OF_TESTS". exact I. Qed.']
 
     def file_ext(self):
         return "v"

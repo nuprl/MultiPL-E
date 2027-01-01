@@ -34,7 +34,7 @@ class Translator:
         return ["(require '[clojure.test :refer [deftest is run-test]])\n", f"(def candidate {entry_point})\n", "(deftest test-humaneval\n"]
 
     def test_suite_suffix_lines(self) -> List[str]:
-        return [")", "", "(run-test test-humaneval)"]
+        return [")", "", "(run-test test-humaneval)", '(println "\\nMULTIPL_E_END_OF_TESTS")']
 
     def deep_equality(self, left: str, right: str) -> str:
         """

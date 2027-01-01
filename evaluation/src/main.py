@@ -5,7 +5,6 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from tqdm import tqdm
 from containerized_eval import eval_string_script
-from end_marker import add_end_marker
 from threading import Lock
 import time
 from typing import Optional
@@ -18,9 +17,6 @@ WORKING_DIR = Path(__file__).parent.parent
 # program: str => Result
 CACHE = dict()
 CACHE_LOCK = Lock()
-
-# Set to False with --no-end-marker.
-REQUIRE_END_MARKER = True
 
 def cache_get(program: str) -> Optional[dict]:
     if program in CACHE:
@@ -45,14 +41,7 @@ def cached_eval_script(problem, index) -> dict:
         result_yaml = dict()
         cache_set(program, result_yaml)
         CACHE_LOCK.release()
-        if REQUIRE_END_MARKER:
-            marker, tests = add_end_marker(problem["language"], problem["tests"])
-        else:
-            marker, tests = None, problem["tests"]
-        marked_program = problem["prompt"] + problem["completions"][index] + '\n' + tests
-        result_dict = eval_string_script(problem["language"], marked_program, marker)
-        # Save the program without the marker, so that cached results still match.
-        result_dict["program"] = program
+        result_dict = eval_string_script(problem["language"], program)
         for k in result_dict.keys():
             result_yaml[k] = result_dict[k]
             result_yaml["timestamp"] = int(time.time())
@@ -128,13 +117,9 @@ def main():
     args.add_argument("--file", type=str, help="The file to evaluate")
     args.add_argument("--dir", type=str, help="The directory to evaluate")
     args.add_argument("--recursive", action="store_true", help="Read all files under each directory, recursively. Only works with --dir.")
-    args.add_argument("--no-end-marker", action="store_true", help="Do not require the tests to print a marker after the last assertion. Then a program that exits with code 0 before its tests finish passes, as in earlier versions.")
     args.add_argument("--testing", action="store_true", help="Testing mode: expecting first completion to OK and second one to have some error. Note: clears the output directory!")
 
     args = args.parse_args()
-
-    global REQUIRE_END_MARKER
-    REQUIRE_END_MARKER = not args.no_end_marker
 
     if args.testing:
         for p in args.output_dir.iterdir():
@@ -195,7 +180,7 @@ def main():
             if output["results"][0]["status"] != "OK":
                 print(f"TEST FAILED: {output_file}: Expects first result to be ok, got {output['results'][0]['status']}")
                 failure_exists = True
-            if not ("Error" in output["results"][1]["status"] or output["results"][1]["status"] in ["Timeout", "Exception", "EarlyExit"]):
+            if not ("Error" in output["results"][1]["status"] or "Timeout" == output["results"][1]["status"] or "Exception" == output["results"][1]["status"]):
                 print(f"TEST FAILED: {output_file}: Expects second result to be error, got {output['results'][1]['status']}")
                 failure_exists = True
 

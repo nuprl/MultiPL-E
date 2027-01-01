@@ -31,7 +31,7 @@ class Translator:
         return [ "(require rackunit)", "", "(define (test-humaneval) \n",f"  (let (( candidate {entry_point}))" ]
 
     def test_suite_suffix_lines(self) -> List[str]:
-        return ["))", "", "(test-humaneval)"]
+        return ["))", "", "(test-humaneval)", '(displayln "\\nMULTIPL_E_END_OF_TESTS")']
 
     def deep_equality(self, left: str, right: str) -> str:
         """

@@ -74,6 +74,7 @@ class Translator(LanguageTranslator[TargetExp]):
             f"    check({self.entry_point})",
             "",
             "test_check()",
+            'print("\\nMULTIPL_E_END_OF_TESTS")',
             "",
         ]
 

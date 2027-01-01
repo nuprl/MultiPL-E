@@ -86,7 +86,8 @@ class Translator:
         return [
             "}",
             "",
-            "test();"
+            "test();",
+            'echo "\\nMULTIPL_E_END_OF_TESTS\\n";'
         ]
 
     def deep_equality(self, left: str, right: str) -> str:
