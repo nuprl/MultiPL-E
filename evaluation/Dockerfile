@@ -100,12 +100,6 @@ RUN wget -qO- https://dl-ssl.google.com/linux/linux_signing_key.pub | gpg  --dea
 RUN echo 'deb [signed-by=/usr/share/keyrings/dart.gpg arch=amd64] https://storage.googleapis.com/download.dartlang.org/linux/debian stable main' | tee /etc/apt/sources.list.d/dart_stable.list
 RUN apt-get update -yqq && apt-get install -yqq dart
 
-# Coq
-# RUN apt-get install -yqq coq
-
-# Lean
-# RUN wget https://github.com/leanprover/lean4/releases/download/v4.6.0-rc1/lean-4.6.0-rc1-linux.zip -O /tmp/lean.zip && unzip /tmp/lean.zip -d /root/lean/ && ln -s /root/lean/bin/lean /bin/lean
-
 # install numpy for humanevalplus
 RUN python3 -m pip install numpy
 
